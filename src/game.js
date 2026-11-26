@@ -6,6 +6,11 @@ const STARTING_COINS = 50;
 const MAX_CATCH_CHANCE = 0.98;
 const DEFAULT_ZONE = 'cotier';
 
+// Malus rare en haute mer : frais de douane prélevés au retour au port.
+const CUSTOMS_TAX_CHANCE = 1 / 150; // très espacé
+const CUSTOMS_TAX_MIN_RATE = 0.10;
+const CUSTOMS_TAX_MAX_RATE = 0.25;
+
 function createPlayer(id) {
   return {
     id,
@@ -163,7 +168,20 @@ function cast(player, now = Date.now(), rng = Math.random, zone = DEFAULT_ZONE) 
   if (fish.rarity !== 'dechet' && (!b || kg > b.kg)) {
     player.stats.biggest = { fishId: fish.id, kg };
   }
-  return { type: 'catch', fish, kg, value: fishValue(fish, kg, marketMultiplier(fish.id)), bait };
+
+  const result = { type: 'catch', fish, kg, value: fishValue(fish, kg, marketMultiplier(fish.id)), bait };
+
+  // Frais de douane : rare et imprévisible, uniquement au retour de haute mer.
+  if (zone === 'haute_mer' && rng() < CUSTOMS_TAX_CHANCE) {
+    const rate = CUSTOMS_TAX_MIN_RATE + rng() * (CUSTOMS_TAX_MAX_RATE - CUSTOMS_TAX_MIN_RATE);
+    const amount = Math.min(player.coins, Math.max(20, Math.round(player.coins * rate)));
+    if (amount > 0) {
+      addCoins(player, -amount);
+      result.customsTax = amount;
+    }
+  }
+
+  return result;
 }
 
 // ---------- Vente ----------

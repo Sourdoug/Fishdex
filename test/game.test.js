@@ -225,6 +225,58 @@ test('rollFish ne plante jamais en haute mer, quelle que soit la graine', () => 
   }
 });
 
+// ---------- Frais de douane (haute mer) ----------
+
+test('la taxe douanière peut être prélevée lors d\'une prise en haute mer', () => {
+  const p = game.createPlayer('1');
+  p.coins = 10000;
+  game.buy(p, 'bateau_barque');
+  p.coins = 1000;
+  // touche, rareté commune, 1er poisson du pool, poids min, taxe déclenchée (0 < chance), taux médian
+  const res = game.cast(p, 1_000_000, seq(0.1, 0.1, 0, 0, 0, 0.5), 'haute_mer');
+  assert.equal(res.type, 'catch');
+  assert.ok(res.customsTax > 0);
+  assert.equal(p.coins, 1000 - res.customsTax);
+});
+
+test('la taxe douanière ne s\'applique jamais en pêche côtière', () => {
+  const p = game.createPlayer('1');
+  p.coins = 1000;
+  const res = game.cast(p, 1_000_000, seq(0.1, 0.1, 0, 0, 0, 0.5));
+  assert.equal(res.type, 'catch');
+  assert.equal(res.customsTax, undefined);
+  assert.equal(p.coins, 1000);
+});
+
+test('la taxe douanière ne fait jamais descendre le solde sous 0', () => {
+  const p = game.createPlayer('1');
+  p.coins = 10000;
+  game.buy(p, 'bateau_barque');
+  p.coins = 10;
+  const res = game.cast(p, 1_000_000, seq(0.1, 0.1, 0, 0, 0, 0.9), 'haute_mer');
+  assert.equal(res.customsTax, 10);
+  assert.equal(p.coins, 0);
+});
+
+test('la taxe douanière reste un évènement rare', () => {
+  const p = game.createPlayer('1');
+  p.coins = 100000;
+  game.buy(p, 'bateau_barque');
+  let taxed = 0;
+  let catches = 0;
+  for (let i = 0; i < 2000; i++) {
+    p.lastCast = 0;
+    p.inventory = [];
+    const res = game.cast(p, 1_000_000, Math.random, 'haute_mer');
+    if (res.type === 'catch') {
+      catches++;
+      if (res.customsTax) taxed++;
+    }
+  }
+  assert.ok(catches > 0);
+  assert.ok(taxed / catches < 0.05, `taux observé trop élevé : ${taxed}/${catches}`);
+});
+
 test('une sauvegarde créée avant les bateaux reçoit bateau: 0 sans planter', () => {
   const old = { id: '1', coins: 300, equipment: { canne: 2, moulinet: 1, ligne: 0, bourriche: 1 }, inventory: [] };
   const p = game.normalizePlayer(old);

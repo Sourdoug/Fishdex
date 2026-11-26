@@ -37,6 +37,8 @@ Préfixe : `!` (modifiable avec `PREFIX=` dans `.env`). Les mêmes commandes exi
 - 🪱 **Appâts** : consommables (lots de 10) qui augmentent la touche et la chance de rareté
 - 🚤 **Bateau** : indispensable pour `!pecher mer` ; les meilleurs bateaux augmentent aussi la chance de tomber sur un poisson rare en haute mer
 
+**Frais de douane** 🛂 — en haute mer uniquement, un évènement rare (environ 1 prise sur 150) prélève 10 à 25 % de votre solde au retour au port. C'est un risque à accepter pour profiter des espèces les plus rares.
+
 Tout est configurable dans [`src/data/fish.js`](src/data/fish.js) et [`src/data/shop.js`](src/data/shop.js).
 
 ## Installation
