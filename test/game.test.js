@@ -145,3 +145,25 @@ test('les légendaires restent rares même avec le meilleur matériel', () => {
   const total = Object.values(w).reduce((a, b) => a + b, 0);
   assert.ok(w.legendaire / total < 0.04);
 });
+
+test('les nouveaux paliers haut de gamme sont achetables et respectent les plafonds', () => {
+  const p = game.createPlayer('1');
+  p.coins = 500000;
+  // achats dans l'ordre croissant, en sautant les paliers intermédiaires déjà acquis
+  for (const id of ['canne_titane', 'canne_celeste']) assert.ok(game.buy(p, id).ok, id);
+  for (const id of ['moulinet_magnetique', 'moulinet_quantique']) assert.ok(game.buy(p, id).ok, id);
+  for (const id of ['ligne_kevlar', 'ligne_incassable']) assert.ok(game.buy(p, id).ok, id);
+  for (const id of ['bourriche_chambre', 'bourriche_entrepot']) assert.ok(game.buy(p, id).ok, id);
+  assert.ok(game.buy(p, 'appat_enchante').ok);
+
+  const gear = game.getGear(p);
+  assert.equal(gear.canne.name, 'Canne céleste');
+  assert.equal(gear.moulinet.cooldown, 2);
+  assert.equal(gear.ligne.maxKg, 600);
+  assert.equal(gear.bourriche.capacity, 300);
+  assert.equal(p.baits.appat_enchante, 10);
+
+  // la chance de touche reste plafonnée même avec le meilleur appât
+  const res = game.cast(p, 1_000_000, () => 0.985);
+  assert.equal(res.type, 'miss'); // 0.985 > 0.98 (plafond)
+});

@@ -12,6 +12,8 @@ const CATEGORIES = {
       { id: 'canne_carbone',  name: 'Canne en carbone',    price: 600,   catchChance: 0.80, luck: 0.35 },
       { id: 'canne_pro',      name: 'Canne professionnelle', price: 2500, catchChance: 0.88, luck: 0.6 },
       { id: 'canne_mythique', name: 'Canne mythique',      price: 10000, catchChance: 0.95, luck: 1.0 },
+      { id: 'canne_titane',   name: 'Canne en titane',     price: 35000, catchChance: 0.97, luck: 1.5 },
+      { id: 'canne_celeste',  name: 'Canne céleste',       price: 120000, catchChance: 0.98, luck: 2.2 },
     ],
   },
   moulinet: {
@@ -23,6 +25,8 @@ const CATEGORIES = {
       { id: 'moulinet_rapide',  name: 'Moulinet rapide',   price: 200,  cooldown: 20 },
       { id: 'moulinet_turbo',   name: 'Moulinet turbo',    price: 900,  cooldown: 12 },
       { id: 'moulinet_eclair',  name: 'Moulinet éclair',   price: 3500, cooldown: 6 },
+      { id: 'moulinet_magnetique', name: 'Moulinet magnétique', price: 12000, cooldown: 4 },
+      { id: 'moulinet_quantique',  name: 'Moulinet quantique',  price: 40000, cooldown: 2 },
     ],
   },
   ligne: {
@@ -34,6 +38,8 @@ const CATEGORIES = {
       { id: 'ligne_tressee',   name: 'Ligne tressée',      price: 250,  maxKg: 20 },
       { id: 'ligne_fluoro',    name: 'Ligne fluorocarbone', price: 1200, maxKg: 60 },
       { id: 'ligne_titane',    name: 'Ligne en titane',    price: 5000, maxKg: 150 },
+      { id: 'ligne_kevlar',    name: 'Ligne en kevlar',    price: 18000, maxKg: 300 },
+      { id: 'ligne_incassable', name: 'Ligne incassable',  price: 65000, maxKg: 600 },
     ],
   },
   bourriche: {
@@ -45,6 +51,8 @@ const CATEGORIES = {
       { id: 'bourriche_panier', name: 'Panier en osier',   price: 120,  capacity: 25 },
       { id: 'bourriche_glace',  name: 'Glacière',          price: 700,  capacity: 50 },
       { id: 'bourriche_vivier', name: 'Vivier',            price: 3000, capacity: 100 },
+      { id: 'bourriche_chambre', name: 'Chambre froide',   price: 11000, capacity: 175 },
+      { id: 'bourriche_entrepot', name: 'Entrepôt frigorifique', price: 40000, capacity: 300 },
     ],
   },
 };
@@ -55,6 +63,7 @@ const BAITS = [
   { id: 'appat_asticots', name: 'Asticots (x10)',     emoji: '🪱', price: 30,  quantity: 10, bite: 0.10, luck: 0.05 },
   { id: 'appat_vers',     name: 'Vers de terre (x10)', emoji: '🪱', price: 90,  quantity: 10, bite: 0.15, luck: 0.20 },
   { id: 'appat_leurre',   name: 'Leurre doré (x10)',  emoji: '🌟', price: 400, quantity: 10, bite: 0.20, luck: 0.50 },
+  { id: 'appat_enchante', name: 'Appât enchanté (x10)', emoji: '✨', price: 1500, quantity: 10, bite: 0.25, luck: 0.85 },
 ];
 
 // Index : id d'objet -> { type, category?, level?, item }
