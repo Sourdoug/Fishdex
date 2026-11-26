@@ -55,6 +55,18 @@ const CATEGORIES = {
       { id: 'bourriche_entrepot', name: 'Entrepôt frigorifique', price: 40000, capacity: 300 },
     ],
   },
+  bateau: {
+    label: 'Bateau',
+    emoji: '🚤',
+    description: 'Nécessaire pour pêcher en haute mer (`!pecher mer`). Augmente aussi la chance d\'y trouver des poissons rares.',
+    tiers: [
+      { id: 'bateau_aucun',      name: 'Pas de bateau',       price: 0,      unlocksHighSeas: false, deepLuck: 0 },
+      { id: 'bateau_barque',     name: 'Barque de pêche',     price: 8000,   unlocksHighSeas: true,  deepLuck: 0 },
+      { id: 'bateau_peche',      name: 'Bateau de pêche',     price: 25000,  unlocksHighSeas: true,  deepLuck: 0.3 },
+      { id: 'bateau_chalutier',  name: 'Chalutier',           price: 80000,  unlocksHighSeas: true,  deepLuck: 0.7 },
+      { id: 'bateau_navire',     name: 'Navire industriel',   price: 250000, unlocksHighSeas: true,  deepLuck: 1.3 },
+    ],
+  },
 };
 
 // Appâts : consommables (1 utilisé par lancer). Le meilleur appât possédé est utilisé en priorité.

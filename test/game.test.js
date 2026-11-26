@@ -167,3 +167,68 @@ test('les nouveaux paliers haut de gamme sont achetables et respectent les plafo
   const res = game.cast(p, 1_000_000, () => 0.985);
   assert.equal(res.type, 'miss'); // 0.985 > 0.98 (plafond)
 });
+
+// ---------- Haute mer / bateaux ----------
+
+test('pêcher en haute mer sans bateau est refusé', () => {
+  const p = game.createPlayer('1');
+  const res = game.cast(p, 1_000_000, Math.random, 'haute_mer');
+  assert.equal(res.type, 'no_boat');
+  assert.equal(p.stats.casts, 0); // le lancer n'est pas compté
+});
+
+test('un bateau débloque la haute mer et ne renvoie que des poissons de cette zone', () => {
+  const p = game.createPlayer('1');
+  p.coins = 10000;
+  assert.ok(game.buy(p, 'bateau_barque').ok);
+  for (let i = 0; i < 300; i++) {
+    p.lastCast = 0;
+    p.inventory = [];
+    const res = game.cast(p, 1_000_000, Math.random, 'haute_mer');
+    if (res.type === 'catch' || res.type === 'break') {
+      assert.equal(res.fish.zone, 'haute_mer');
+    }
+  }
+});
+
+test('sans zone précisée, seuls les poissons côtiers sortent', () => {
+  const p = game.createPlayer('1');
+  game.buy(p, 'bateau_navire'); // même avec le meilleur bateau
+  for (let i = 0; i < 300; i++) {
+    p.lastCast = 0;
+    p.inventory = [];
+    const res = game.cast(p, 1_000_000, Math.random);
+    if (res.type === 'catch' || res.type === 'break') {
+      assert.equal(res.fish.zone, 'cotier');
+    }
+  }
+});
+
+test('un meilleur bateau augmente la chance de rareté en haute mer', () => {
+  const p = game.createPlayer('1');
+  game.buy(p, 'bateau_barque');
+  const weak = game.getGear(p).bateau.deepLuck;
+  p.coins = 500000;
+  game.buy(p, 'bateau_peche');
+  game.buy(p, 'bateau_chalutier');
+  game.buy(p, 'bateau_navire');
+  const strong = game.getGear(p).bateau.deepLuck;
+  assert.ok(strong > weak);
+});
+
+test('rollFish ne plante jamais en haute mer, quelle que soit la graine', () => {
+  for (let i = 0; i < 20; i++) {
+    const seedValue = i / 20; // toujours < 1, comme Math.random()
+    const { fish, kg } = game.rollFish(0.5, () => seedValue, 'haute_mer');
+    assert.equal(fish.zone, 'haute_mer');
+    assert.ok(kg >= 0);
+  }
+});
+
+test('une sauvegarde créée avant les bateaux reçoit bateau: 0 sans planter', () => {
+  const old = { id: '1', coins: 300, equipment: { canne: 2, moulinet: 1, ligne: 0, bourriche: 1 }, inventory: [] };
+  const p = game.normalizePlayer(old);
+  assert.equal(p.equipment.bateau, 0);
+  assert.equal(game.getGear(p).bateau.name, 'Pas de bateau');
+  assert.equal(game.cast(p, 1_000_000, Math.random, 'haute_mer').type, 'no_boat');
+});

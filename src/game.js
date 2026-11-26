@@ -4,12 +4,13 @@ const { CATEGORIES, BAITS, ITEMS } = require('./data/shop');
 
 const STARTING_COINS = 50;
 const MAX_CATCH_CHANCE = 0.98;
+const DEFAULT_ZONE = 'cotier';
 
 function createPlayer(id) {
   return {
     id,
     coins: STARTING_COINS,
-    equipment: { canne: 0, moulinet: 0, ligne: 0, bourriche: 0 },
+    equipment: { canne: 0, moulinet: 0, ligne: 0, bourriche: 0, bateau: 0 },
     baits: Object.fromEntries(BAITS.map((b) => [b.id, 0])),
     inventory: [], // [{ fishId, kg }]
     lastCast: 0,
@@ -98,9 +99,18 @@ function pickWeighted(entries, rng) {
   return entries[entries.length - 1][0];
 }
 
-function rollFish(luck, rng) {
-  const rarity = pickWeighted(Object.entries(rarityWeights(luck)), rng);
-  const pool = FISH.filter((f) => f.rarity === rarity);
+// Poissons d'une zone donnée (par défaut : côtier, pour les sauvegardes/appels existants).
+function fishPoolByZone(zone = DEFAULT_ZONE) {
+  return FISH.filter((f) => (f.zone || DEFAULT_ZONE) === zone);
+}
+
+function rollFish(luck, rng, zone = DEFAULT_ZONE) {
+  const zonePool = fishPoolByZone(zone);
+  // Seules les raretés représentées dans la zone peuvent être tirées (ex. pas de "déchet" en haute mer).
+  const raritiesInZone = new Set(zonePool.map((f) => f.rarity));
+  const entries = Object.entries(rarityWeights(luck)).filter(([key]) => raritiesInZone.has(key));
+  const rarity = pickWeighted(entries, rng);
+  const pool = zonePool.filter((f) => f.rarity === rarity);
   const fish = pool[Math.floor(rng() * pool.length)];
   // Les petits spécimens sont plus fréquents que les gros.
   const kg = fish.minKg + (fish.maxKg - fish.minKg) * Math.pow(rng(), 2);
@@ -108,11 +118,15 @@ function rollFish(luck, rng) {
 }
 
 /**
- * Effectue un lancer.
- * Retourne { type: 'cooldown' | 'full' | 'miss' | 'break' | 'catch', ... }
+ * Effectue un lancer. zone : 'cotier' (défaut) ou 'haute_mer' (nécessite un bateau).
+ * Retourne { type: 'cooldown' | 'full' | 'no_boat' | 'miss' | 'break' | 'catch', ... }
  */
-function cast(player, now = Date.now(), rng = Math.random) {
+function cast(player, now = Date.now(), rng = Math.random, zone = DEFAULT_ZONE) {
   const gear = getGear(player);
+
+  if (zone !== DEFAULT_ZONE && !gear.bateau.unlocksHighSeas) {
+    return { type: 'no_boat', zone };
+  }
 
   const cooldownMs = gear.moulinet.cooldown * 1000;
   const elapsed = now - player.lastCast;
@@ -128,14 +142,15 @@ function cast(player, now = Date.now(), rng = Math.random) {
 
   const bait = bestBait(player);
   if (bait) player.baits[bait.id]--;
-  const luck = gear.canne.luck + (bait ? bait.luck : 0);
+  const deepLuck = zone === 'haute_mer' ? gear.bateau.deepLuck : 0;
+  const luck = gear.canne.luck + (bait ? bait.luck : 0) + deepLuck;
   const catchChance = Math.min(MAX_CATCH_CHANCE, gear.canne.catchChance + (bait ? bait.bite : 0));
 
   if (rng() > catchChance) {
     return { type: 'miss', bait };
   }
 
-  const { fish, kg } = rollFish(luck, rng);
+  const { fish, kg } = rollFish(luck, rng, zone);
 
   if (kg > gear.ligne.maxKg) {
     player.stats.lineBreaks++;
@@ -235,6 +250,7 @@ function buy(player, itemId) {
 
 module.exports = {
   STARTING_COINS,
+  DEFAULT_ZONE,
   createPlayer,
   normalizePlayer,
   getGear,
@@ -242,6 +258,7 @@ module.exports = {
   marketMultiplier,
   fishValue,
   rarityWeights,
+  fishPoolByZone,
   rollFish,
   cast,
   sell,

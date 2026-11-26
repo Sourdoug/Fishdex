@@ -122,3 +122,34 @@ test('!give refuse un montant invalide ou un bot', async () => {
   assert.match(bot.replies[0].content, /bots/);
   assert.equal(player.coins, 50);
 });
+
+// ---------- Haute mer ----------
+
+test('!pecher mer sans bateau est refusé poliment', async () => {
+  const m = fakeMessage('!pecher mer', 'u4');
+  await handleMessage(m);
+  assert.match(m.replies[0].embeds ? m.replies[0].embeds[0]?.data?.description ?? m.replies[0].content : m.replies[0].content, /bateau/i);
+});
+
+test('!pecher mer fonctionne une fois le bateau acheté', async () => {
+  const player = storage.getPlayer('u4');
+  player.coins = 10000;
+  await handleMessage(fakeMessage('!acheter barque de pêche', 'u4'));
+  assert.ok(player.equipment.bateau >= 1);
+
+  const m = fakeMessage('!pecher large', 'u4'); // synonyme de "mer"
+  await handleMessage(m);
+  assert.equal(m.replies.length, 1);
+  assert.doesNotMatch(m.replies[0].content ?? '', /bateau/i);
+});
+
+test('trouve les nouveaux poissons de haute mer', () => {
+  assert.equal(findFish('requin marteau').id, 'requin_marteau');
+  assert.equal(findFish('grand requin blanc').id, 'requin_blanc');
+  assert.equal(findFish('poisson-lune').id, 'poisson_lune');
+});
+
+test('trouve les nouveaux bateaux dans la boutique', () => {
+  assert.equal(findItem('navire industriel').id, 'bateau_navire');
+  assert.equal(findItem('chalutier').id, 'bateau_chalutier');
+});

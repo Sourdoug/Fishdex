@@ -8,21 +8,30 @@ const {
   MessageFlags,
   PermissionFlagsBits,
 } = require('discord.js');
-const { RARITIES, FISH, FISH_BY_ID } = require('./data/fish');
+const { ZONES, RARITIES, FISH, FISH_BY_ID } = require('./data/fish');
 const { CATEGORIES, BAITS, PURCHASABLE } = require('./data/shop');
 const game = require('./game');
 const storage = require('./storage');
+const { findFish, findItem, suggestFish, suggestItem } = require('./match');
 
 const COIN = '🪙';
 const MAX_GIVE = 1_000_000;
 const fmt = (n) => n.toLocaleString('fr-FR');
 const kgFmt = (kg) => `${kg.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg`;
-const fishLabel = (fish) => `${fish.emoji} ${fish.name}`;
+const fishLabel = (fish) => `${fish.zone === 'haute_mer' ? '🌊 ' : ''}${fish.emoji} ${fish.name}`;
 
 // ---------- Définitions ----------
 
 const definitions = [
-  new SlashCommandBuilder().setName('pecher').setDescription('Lancer votre ligne 🎣'),
+  new SlashCommandBuilder()
+    .setName('pecher')
+    .setDescription('Lancer votre ligne 🎣')
+    .addStringOption((o) =>
+      o
+        .setName('zone')
+        .setDescription('Côtier (défaut) ou haute mer (nécessite un bateau)')
+        .addChoices({ name: 'Côtier', value: 'cotier' }, { name: 'Haute mer 🌊', value: 'haute_mer' }),
+    ),
   new SlashCommandBuilder().setName('inventaire').setDescription('Voir les poissons dans votre bourriche'),
   new SlashCommandBuilder()
     .setName('vendre')
@@ -31,7 +40,7 @@ const definitions = [
       o
         .setName('poisson')
         .setDescription('Type de poisson à vendre (vide = tout vendre)')
-        .addChoices(...FISH.map((f) => ({ name: f.name, value: f.id }))),
+        .setAutocomplete(true),
     ),
   new SlashCommandBuilder().setName('prix').setDescription('Voir le prix de chaque poisson aujourd\'hui'),
   new SlashCommandBuilder().setName('boutique').setDescription('Voir le matériel et les appâts à vendre'),
@@ -41,9 +50,9 @@ const definitions = [
     .addStringOption((o) =>
       o
         .setName('objet')
-        .setDescription('Objet à acheter')
+        .setDescription('Objet à acheter (nom ou code, ex. canne_fibre)')
         .setRequired(true)
-        .addChoices(...PURCHASABLE.map((p) => ({ name: `${p.item.name} — ${p.item.price} pièces`, value: p.id }))),
+        .setAutocomplete(true),
     ),
   new SlashCommandBuilder()
     .setName('profil')
@@ -68,9 +77,9 @@ const definitions = [
 
 // ---------- Composants ----------
 
-function actionRow() {
+function actionRow(zone = game.DEFAULT_ZONE) {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId('cast').setLabel('Relancer').setEmoji('🎣').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`cast:${zone}`).setLabel('Relancer').setEmoji('🎣').setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId('sell_all').setLabel('Tout vendre').setEmoji('💰').setStyle(ButtonStyle.Success),
   );
 }
@@ -79,21 +88,27 @@ const ephemeral = (content) => ({ content, flags: MessageFlags.Ephemeral });
 
 // ---------- Handlers ----------
 
-function handleCast(user) {
+function handleCast(user, zone = game.DEFAULT_ZONE) {
   const player = storage.getPlayer(user.id);
-  const res = game.cast(player);
+  const res = game.cast(player, undefined, undefined, zone);
+  if (res.type === 'no_boat') {
+    return ephemeral(
+      `⛵ Il vous faut un bateau pour pêcher en ${ZONES.haute_mer.label.toLowerCase()} ! Achetez-en un dans la \`!boutique\` (catégorie 🚤 Bateau).`,
+    );
+  }
   if (res.type === 'cooldown') {
     return ephemeral(`⏳ Votre ligne n'est pas encore prête. Réessayez dans **${res.remaining} s**.`);
   }
   if (res.type === 'full') {
     return {
       ...ephemeral(`🪣 Votre bourriche est pleine (${res.capacity} poissons) ! Vendez avec \`!vendre\` ou améliorez-la dans la \`!boutique\`.`),
-      components: [actionRow()],
+      components: [actionRow(zone)],
     };
   }
   storage.save();
 
-  const embed = new EmbedBuilder().setAuthor({ name: `${user.displayName ?? user.username} pêche…` });
+  const zoneTag = zone === 'haute_mer' ? ` ${ZONES.haute_mer.emoji}` : '';
+  const embed = new EmbedBuilder().setAuthor({ name: `${user.displayName ?? user.username} pêche${zoneTag}…` });
   const baitNote = res.bait ? `\n-# Appât utilisé : ${res.bait.emoji} ${res.bait.name.replace(/ \(x\d+\)/, '')}` : '';
 
   if (res.type === 'miss') {
@@ -117,7 +132,7 @@ function handleCast(user) {
   }
   const gear = game.getGear(player);
   embed.setFooter({ text: `Bourriche : ${player.inventory.length}/${gear.bourriche.capacity} · Solde : ${fmt(player.coins)} pièces` });
-  return { embeds: [embed], components: [actionRow()] };
+  return { embeds: [embed], components: [actionRow(zone)] };
 }
 
 function handleInventory(user) {
@@ -196,6 +211,7 @@ function handleShop(user) {
     moulinet: (t) => `attente ${t.cooldown} s`,
     ligne: (t) => `max ${t.maxKg} kg`,
     bourriche: (t) => `${t.capacity} poissons`,
+    bateau: (t) => (t.unlocksHighSeas ? `accès haute mer 🌊, chance +${Math.round(t.deepLuck * 100)} % en mer` : 'pêche côtière uniquement'),
   };
   for (const [key, cat] of Object.entries(CATEGORIES)) {
     const owned = player.equipment[key];
@@ -310,8 +326,17 @@ async function handleLeaderboard(client) {
 // ---------- Routage ----------
 
 async function handleInteraction(interaction) {
+  if (interaction.isAutocomplete()) {
+    const focused = interaction.options.getFocused(true);
+    const results =
+      focused.name === 'poisson' ? suggestFish(focused.value) : focused.name === 'objet' ? suggestItem(focused.value) : [];
+    return interaction.respond(results).catch(() => {});
+  }
   if (interaction.isButton()) {
-    if (interaction.customId === 'cast') return interaction.reply(handleCast(interaction.user));
+    if (interaction.customId.startsWith('cast')) {
+      const zone = interaction.customId.split(':')[1] || game.DEFAULT_ZONE;
+      return interaction.reply(handleCast(interaction.user, zone));
+    }
     if (interaction.customId === 'sell_all') return interaction.reply(handleSell(interaction.user, null));
     return;
   }
@@ -320,17 +345,26 @@ async function handleInteraction(interaction) {
   const { user, options } = interaction;
   switch (interaction.commandName) {
     case 'pecher':
-      return interaction.reply(handleCast(user));
+      return interaction.reply(handleCast(user, options.getString('zone') ?? game.DEFAULT_ZONE));
     case 'inventaire':
       return interaction.reply(handleInventory(user));
-    case 'vendre':
-      return interaction.reply(handleSell(user, options.getString('poisson')));
+    case 'vendre': {
+      const raw = options.getString('poisson');
+      if (!raw) return interaction.reply(handleSell(user, null));
+      const fish = findFish(raw);
+      if (!fish) return interaction.reply(ephemeral(`❓ Poisson inconnu : « ${raw} ». Voir \`/prix\` pour la liste.`));
+      return interaction.reply(handleSell(user, fish.id));
+    }
     case 'prix':
       return interaction.reply(handlePrices());
     case 'boutique':
       return interaction.reply(handleShop(user));
-    case 'acheter':
-      return interaction.reply(handleBuy(user, options.getString('objet', true)));
+    case 'acheter': {
+      const raw = options.getString('objet', true);
+      const item = findItem(raw);
+      if (!item) return interaction.reply(ephemeral(`❓ Objet inconnu : « ${raw} ». Voir \`/boutique\` pour la liste.`));
+      return interaction.reply(handleBuy(user, item.id));
+    }
     case 'profil':
       return interaction.reply(handleProfile(options.getUser('joueur') ?? user));
     case 'give':

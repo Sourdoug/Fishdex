@@ -8,7 +8,8 @@ Préfixe : `!` (modifiable avec `PREFIX=` dans `.env`). Les mêmes commandes exi
 
 | Commande | Description |
 |---|---|
-| `!pecher` (`!p`) | Lancer sa ligne (avec un bouton **Relancer**) |
+| `!pecher` (`!p`) | Lancer sa ligne en pêche côtière (avec un bouton **Relancer**) |
+| `!pecher mer` (ou `large`) | Pêcher en haute mer — nécessite un bateau |
 | `!inventaire` (`!inv`) | Voir sa bourriche et la valeur estimée des poissons |
 | `!vendre` / `!vendre carpe` | Tout vendre, ou un seul type de poisson |
 | `!prix` | Prix de chaque poisson aujourd'hui (📈 / 📉) |
@@ -23,17 +24,18 @@ Préfixe : `!` (modifiable avec `PREFIX=` dans `.env`). Les mêmes commandes exi
 
 ## Règles du jeu
 
-**Poissons** — 15 espèces réparties en 6 raretés (déchet, commun, peu commun, rare, épique, légendaire). Chaque espèce a un **prix de base** et une plage de poids.
+**Poissons** — 25 espèces réparties en 6 raretés (déchet, commun, peu commun, rare, épique, légendaire), dans deux zones de pêche : **côtière** (15 espèces, accessible à tous) et **haute mer** 🌊 (10 espèces, nécessite un bateau). Chaque espèce a un **prix de base** et une plage de poids.
 
 **Prix** — `prix = prix de base × (poids / poids moyen) × cours du jour`. Le cours de chaque espèce varie entre ×0,80 et ×1,30 et change chaque jour à minuit UTC : vendez au bon moment !
 
 **Matériel** (améliorable dans la boutique) :
 
 - 🎣 **Canne** : chance de touche et chance d'attraper des poissons rares
-- ⚙️ **Moulinet** : temps d'attente entre deux lancers (30 s → 6 s)
+- ⚙️ **Moulinet** : temps d'attente entre deux lancers (30 s → 2 s)
 - 🧵 **Ligne** : poids maximal — un poisson trop lourd casse la ligne et s'échappe
 - 🪣 **Bourriche** : nombre de poissons gardés avant de devoir vendre
-- 🪱 **Appâts** : consommables (lots de 10) qui augmentent la chance
+- 🪱 **Appâts** : consommables (lots de 10) qui augmentent la touche et la chance de rareté
+- 🚤 **Bateau** : indispensable pour `!pecher mer` ; les meilleurs bateaux augmentent aussi la chance de tomber sur un poisson rare en haute mer
 
 Tout est configurable dans [`src/data/fish.js`](src/data/fish.js) et [`src/data/shop.js`](src/data/shop.js).
 
@@ -66,10 +68,16 @@ npm test
 src/
   index.js            démarrage du bot
   deploy-commands.js  enregistrement des commandes slash
-  commands.js         commandes et messages Discord
-  game.js             logique du jeu (pêche, vente, achat, marché)
+  commands.js         commandes slash, messages Discord, autocomplétion
+  prefix.js           commandes « ! » dans le chat
+  match.js            recherche d'un poisson/objet par nom ou code (accents ignorés)
+  game.js             logique du jeu (pêche, vente, achat, marché, zones)
   storage.js          sauvegarde JSON
-  data/fish.js        catalogue des poissons
+  data/fish.js        catalogue des poissons et des zones
   data/shop.js        boutique
-test/game.test.js     tests de la logique
+test/
+  game.test.js        tests de la logique de jeu
+  prefix.test.js      tests des commandes « ! »
+  commands.test.js    tests des commandes slash (autocomplétion incluse)
+  match.test.js       tests de la recherche poisson/objet
 ```

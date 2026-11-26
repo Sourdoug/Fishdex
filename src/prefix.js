@@ -1,34 +1,13 @@
 // Commandes avec préfixe dans le chat (ex. « !pecher »).
 // Elles réutilisent les mêmes réponses que les commandes slash.
 const { EmbedBuilder } = require('discord.js');
-const { FISH } = require('./data/fish');
-const { PURCHASABLE } = require('./data/shop');
 const { handlers, isAdmin } = require('./commands');
+const { normalize, findFish, findItem } = require('./match');
 
 const PREFIX = process.env.PREFIX || '!';
 
-// « Carpe koï » -> « carpe_koi »
-const normalize = (s) =>
-  s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/œ/g, 'oe')
-    .trim()
-    .replace(/[\s-]+/g, '_');
-
-/** Trouve un élément par code ou par nom ; sinon par début de code/nom s'il n'y a qu'un seul résultat. */
-function findByText(list, text, getName) {
-  const q = normalize(text);
-  if (!q) return null;
-  const exact = list.find((x) => x.id === q || normalize(getName(x)) === q);
-  if (exact) return exact;
-  const partial = list.filter((x) => x.id.includes(q) || normalize(getName(x)).includes(q));
-  return partial.length === 1 ? partial[0] : null;
-}
-
-const findFish = (text) => findByText(FISH, text, (f) => f.name);
-const findItem = (text) => findByText(PURCHASABLE, text, (p) => p.item.name.replace(/ \(x\d+\)/, ''));
+// Mots qui demandent la haute mer plutôt que la pêche côtière (par défaut).
+const HIGH_SEAS_WORDS = new Set(['mer', 'large', 'haute_mer', 'hautemer', 'haute']);
 
 function helpEmbed() {
   const p = PREFIX;
@@ -39,7 +18,8 @@ function helpEmbed() {
         .setTitle('🎣 Commandes du jeu de pêche')
         .setDescription(
           [
-            `\`${p}pecher\` (ou \`${p}p\`) — lancer sa ligne`,
+            `\`${p}pecher\` (ou \`${p}p\`) — lancer sa ligne (côtier)`,
+            `\`${p}pecher mer\` — pêcher en haute mer (nécessite un bateau)`,
             `\`${p}inventaire\` (ou \`${p}inv\`) — voir sa bourriche`,
             `\`${p}vendre\` — tout vendre · \`${p}vendre carpe\` — vendre un type de poisson`,
             `\`${p}prix\` — prix des poissons aujourd'hui`,
@@ -69,9 +49,11 @@ async function handleMessage(message) {
   switch (name) {
     case 'pecher':
     case 'peche':
-    case 'p':
-      reply = handlers.cast(user);
+    case 'p': {
+      const zone = HIGH_SEAS_WORDS.has(normalize(rest)) ? 'haute_mer' : 'cotier';
+      reply = handlers.cast(user, zone);
       break;
+    }
     case 'inventaire':
     case 'inv':
       reply = handlers.inventory(user);
