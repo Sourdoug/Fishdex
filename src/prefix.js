@@ -3,11 +3,20 @@
 const { EmbedBuilder } = require('discord.js');
 const { handlers, isAdmin } = require('./commands');
 const { normalize, findFish, findItem } = require('./match');
+const guilds = require('./guilds');
 
 const PREFIX = process.env.PREFIX || '!';
 
 // Mots qui demandent la haute mer plutôt que la pêche côtière (par défaut).
 const HIGH_SEAS_WORDS = new Set(['mer', 'large', 'haute_mer', 'hautemer', 'haute']);
+
+// Commandes de jeu reconnues : tout le reste est ignoré (évite de répondre aux autres bots à préfixe !).
+const KNOWN_COMMANDS = new Set([
+  'pecher', 'peche', 'p', 'inventaire', 'inv', 'vendre', 'v', 'prix', 'boutique', 'shop',
+  'acheter', 'profil', 'classement', 'top', 'give', 'donner', 'aide', 'help', 'activer',
+]);
+// Commandes utilisables même sur un serveur non activé.
+const ALWAYS_ALLOWED = new Set(['activer', 'aide', 'help']);
 
 function helpEmbed() {
   const p = PREFIX;
@@ -28,6 +37,7 @@ function helpEmbed() {
             `\`${p}profil\` ou \`${p}profil @joueur\` — profil de pêcheur`,
             `\`${p}classement\` (ou \`${p}top\`) — les plus riches`,
             `\`${p}give @joueur 500\` — *(admin)* donner des pièces (négatif pour en retirer)`,
+            `\`${p}activer <clé>\` — *(admin)* activer le bot sur ce serveur`,
           ].join('\n'),
         ),
     ],
@@ -39,12 +49,21 @@ const toMessage = ({ flags, ...payload }) => ({ ...payload, allowedMentions: { r
 
 async function handleMessage(message) {
   if (message.author.bot || !message.content.startsWith(PREFIX)) return;
+  if (!message.guild) return; // le jeu se joue sur un serveur, pas en message privé
 
   const [rawName, ...args] = message.content.slice(PREFIX.length).trim().split(/\s+/);
   const name = normalize(rawName || '');
+  if (!KNOWN_COMMANDS.has(name)) return; // commande inconnue (autre bot à préfixe !) : on ignore
   const rest = args.join(' ');
   const user = message.author;
   let reply;
+
+  if (!ALWAYS_ALLOWED.has(name) && !guilds.isAllowed(message.guild.id)) {
+    reply = {
+      content: `🔒 Ce serveur n'est pas encore activé. Un administrateur doit exécuter \`${PREFIX}activer <clé>\` avec la clé fournie par le propriétaire du bot.`,
+    };
+    return message.reply(toMessage(reply));
+  }
 
   switch (name) {
     case 'pecher':
@@ -105,12 +124,18 @@ async function handleMessage(message) {
       reply = handlers.give(user, target, amount);
       break;
     }
+    case 'activer': {
+      if (!isAdmin(message.member?.permissions)) {
+        reply = { content: '⛔ Seul un administrateur du serveur (permission « Gérer le serveur ») peut activer le bot.' };
+        break;
+      }
+      reply = handlers.activate(message.guild.id, args[0]);
+      break;
+    }
     case 'aide':
     case 'help':
       reply = helpEmbed();
       break;
-    default:
-      return; // commande inconnue : on ignore (évite de répondre aux autres bots à préfixe !)
   }
 
   await message.reply(toMessage(reply));

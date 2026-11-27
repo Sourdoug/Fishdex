@@ -5,15 +5,23 @@ const path = require('node:path');
 
 // Sauvegarde isolée pour ne pas toucher aux vraies données.
 process.env.DATA_FILE = path.join(os.tmpdir(), `fishdex-test-${process.pid}.json`);
+process.env.ALLOWED_GUILDS_FILE = path.join(os.tmpdir(), `fishdex-test-guilds-${process.pid}.json`);
+process.env.ACTIVATION_KEY = 'sesame-test';
 
 const { handleMessage, findFish, findItem } = require('../src/prefix');
 const storage = require('../src/storage');
+const guilds = require('../src/guilds');
+
+// Serveur de test pré-activé (pour tous les tests qui ne portent pas sur l'activation elle-même).
+guilds.load();
+guilds.allow('g1');
 
 // Faux message Discord : enregistre la réponse envoyée.
-function fakeMessage(content, userId = 'u1') {
+function fakeMessage(content, userId = 'u1', guildId = 'g1') {
   const msg = {
     content,
     author: { id: userId, bot: false, username: 'testeur', displayAvatarURL: () => '' },
+    guild: guildId ? { id: guildId } : null,
     mentions: { users: { first: () => undefined } },
     client: {},
     replies: [],
@@ -152,4 +160,43 @@ test('trouve les nouveaux poissons de haute mer', () => {
 test('trouve les nouveaux bateaux dans la boutique', () => {
   assert.equal(findItem('navire industriel').id, 'bateau_navire');
   assert.equal(findItem('chalutier').id, 'bateau_chalutier');
+});
+
+// ---------- Activation d'un serveur ----------
+
+test('un serveur non activé refuse les commandes de jeu mais pas !aide', async () => {
+  const pecher = fakeMessage('!pecher', 'u5', 'guild_non_active');
+  await handleMessage(pecher);
+  assert.match(pecher.replies[0].content, /pas encore activé/);
+
+  const aide = fakeMessage('!aide', 'u5', 'guild_non_active');
+  await handleMessage(aide);
+  assert.ok(aide.replies[0].embeds); // !aide répond normalement
+});
+
+test('!activer refuse une mauvaise clé ou un non-admin', async () => {
+  const mauvaiseCle = giveMessage('!activer mauvaise-cle', { admin: true });
+  mauvaiseCle.guild = { id: 'guild_a_activer' };
+  await handleMessage(mauvaiseCle);
+  assert.match(mauvaiseCle.replies[0].content, /Clé invalide/);
+  assert.equal(guilds.isAllowed('guild_a_activer'), false);
+
+  const nonAdmin = giveMessage('!activer sesame-test', { admin: false });
+  nonAdmin.guild = { id: 'guild_a_activer' };
+  await handleMessage(nonAdmin);
+  assert.match(nonAdmin.replies[0].content, /administrateur/);
+  assert.equal(guilds.isAllowed('guild_a_activer'), false);
+});
+
+test('!activer avec la bonne clé débloque le serveur', async () => {
+  const activation = giveMessage('!activer sesame-test', { admin: true });
+  activation.guild = { id: 'guild_a_activer' };
+  await handleMessage(activation);
+  assert.match(activation.replies[0].content, /activé/);
+  assert.ok(guilds.isAllowed('guild_a_activer'));
+
+  const pecher = fakeMessage('!pecher', 'u6', 'guild_a_activer');
+  await handleMessage(pecher);
+  assert.equal(pecher.replies[0].content, undefined); // réponse normale de pêche, pas le message de blocage
+  assert.ok(pecher.replies[0].embeds);
 });

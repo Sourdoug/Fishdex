@@ -4,17 +4,23 @@ const os = require('node:os');
 const path = require('node:path');
 
 process.env.DATA_FILE = path.join(os.tmpdir(), `fishdex-test-cmd-${process.pid}.json`);
+process.env.ALLOWED_GUILDS_FILE = path.join(os.tmpdir(), `fishdex-test-cmd-guilds-${process.pid}.json`);
+process.env.ACTIVATION_KEY = 'sesame-test';
 
 const { handleInteraction } = require('../src/commands');
 const storage = require('../src/storage');
+const guilds = require('../src/guilds');
 
-function fakeInteraction({ type = 'command', name, user = { id: 'c1', username: 'test' }, options = {}, focused, customId }) {
+function fakeInteraction({
+  type = 'command', name, user = { id: 'c1', username: 'test' }, options = {}, focused, customId, isAdmin = false, guildId,
+}) {
   const replies = [];
   const responds = [];
   const base = {
     user,
     client: {},
-    memberPermissions: { has: () => false },
+    guildId,
+    memberPermissions: { has: (perm) => isAdmin },
     isAutocomplete: () => type === 'autocomplete',
     isButton: () => type === 'button',
     isChatInputCommand: () => type === 'command',
@@ -67,6 +73,34 @@ test('autocomplétion : ne dépasse jamais 25 résultats et couvre poisson/objet
   await handleInteraction(interaction);
   assert.ok(responds[0].length <= 25);
   assert.ok(responds[0].some((r) => r.value.startsWith('bateau_')));
+});
+
+// ---------- Activation d'un serveur ----------
+
+test('/pecher est bloqué sur un serveur non activé, / activer non-admin refusé', async () => {
+  const bloque = fakeInteraction({ name: 'pecher', user: { id: 'cmd6' }, guildId: 'guild_non_active_cmd' });
+  await handleInteraction(bloque.interaction);
+  assert.match(bloque.replies[0].content, /pas encore activé/);
+
+  const nonAdmin = fakeInteraction({ name: 'activer', options: { cle: 'sesame-test' }, guildId: 'guild_non_active_cmd', isAdmin: false });
+  await handleInteraction(nonAdmin.interaction);
+  assert.match(nonAdmin.replies[0].content, /administrateurs/);
+  assert.equal(guilds.isAllowed('guild_non_active_cmd'), false);
+});
+
+test('/activer avec la bonne clé débloque le serveur pour les commandes slash', async () => {
+  const mauvaiseCle = fakeInteraction({ name: 'activer', options: { cle: 'mauvaise' }, guildId: 'guild_cmd_2', isAdmin: true });
+  await handleInteraction(mauvaiseCle.interaction);
+  assert.match(mauvaiseCle.replies[0].content, /Clé invalide/);
+
+  const ok = fakeInteraction({ name: 'activer', options: { cle: 'sesame-test' }, guildId: 'guild_cmd_2', isAdmin: true });
+  await handleInteraction(ok.interaction);
+  assert.match(ok.replies[0].content, /activé/);
+  assert.ok(guilds.isAllowed('guild_cmd_2'));
+
+  const pecher = fakeInteraction({ name: 'pecher', user: { id: 'cmd7' }, guildId: 'guild_cmd_2' });
+  await handleInteraction(pecher.interaction);
+  assert.equal(pecher.replies[0].content, undefined); // réponse normale, pas le message de blocage
 });
 
 test('le bouton Relancer conserve la zone de pêche', async () => {

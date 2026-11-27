@@ -19,8 +19,13 @@ Préfixe : `!` (modifiable avec `PREFIX=` dans `.env`). Les mêmes commandes exi
 | `!classement` (`!top`) | Top 10 des joueurs les plus riches |
 | `!aide` | Liste des commandes |
 | `!give @joueur 500` (`!donner`) | **Admin** (permission « Gérer le serveur ») : donner des pièces, ou en retirer avec un montant négatif |
+| `!activer <clé>` | **Admin** : active le bot sur ce serveur avec la clé fournie par son propriétaire |
 
 > Les commandes `!` nécessitent d'activer **Message Content Intent** dans le portail développeur Discord (Bot → Privileged Gateway Intents).
+
+## Activation d'un serveur
+
+Le bot reste présent mais **inactif** sur tout serveur où il est invité tant qu'un administrateur n'a pas entré la clé d'activation (définie dans `.env` via `ACTIVATION_KEY`) avec `!activer <clé>` ou `/activer`. Cela évite qu'un serveur tiers invite le bot et s'en serve sans l'accord du propriétaire. Les serveurs déjà en place peuvent être pré-autorisés sans clé via `ALLOWED_GUILDS` (IDs séparés par des virgules) dans `.env`. Une fois activé, un serveur le reste définitivement (sauvegardé dans `data/allowed-guilds.json`).
 
 ## Règles du jeu
 
@@ -74,7 +79,8 @@ src/
   prefix.js           commandes « ! » dans le chat
   match.js            recherche d'un poisson/objet par nom ou code (accents ignorés)
   game.js             logique du jeu (pêche, vente, achat, marché, zones)
-  storage.js          sauvegarde JSON
+  storage.js          sauvegarde JSON des joueurs
+  guilds.js           liste des serveurs activés
   data/fish.js        catalogue des poissons et des zones
   data/shop.js        boutique
 test/
@@ -82,4 +88,5 @@ test/
   prefix.test.js      tests des commandes « ! »
   commands.test.js    tests des commandes slash (autocomplétion incluse)
   match.test.js       tests de la recherche poisson/objet
+  guilds.test.js      tests de l'activation des serveurs
 ```

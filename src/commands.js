@@ -12,6 +12,7 @@ const { ZONES, RARITIES, FISH, FISH_BY_ID } = require('./data/fish');
 const { CATEGORIES, BAITS, PURCHASABLE } = require('./data/shop');
 const game = require('./game');
 const storage = require('./storage');
+const guilds = require('./guilds');
 const { findFish, findItem, suggestFish, suggestItem } = require('./match');
 
 const COIN = '🪙';
@@ -73,6 +74,12 @@ const definitions = [
         .setMinValue(-MAX_GIVE)
         .setMaxValue(MAX_GIVE),
     ),
+  new SlashCommandBuilder()
+    .setName('activer')
+    .setDescription('[Admin] Activer le bot sur ce serveur avec la clé fournie par son propriétaire')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .setDMPermission(false)
+    .addStringOption((o) => o.setName('cle').setDescription('Clé d\'activation').setRequired(true)),
 ];
 
 // ---------- Composants ----------
@@ -283,6 +290,16 @@ function handleGive(admin, target, amount) {
   };
 }
 
+/** Active le bot sur le serveur `guildId` si la clé fournie est correcte. */
+function handleActivate(guildId, key) {
+  if (guilds.isAllowed(guildId)) return ephemeral('✅ Ce serveur est déjà activé.');
+  if (!key || !process.env.ACTIVATION_KEY || key !== process.env.ACTIVATION_KEY) {
+    return ephemeral('❌ Clé invalide. Demandez la clé d\'activation au propriétaire du bot.');
+  }
+  guilds.allow(guildId);
+  return ephemeral('✅ Serveur activé ! Toutes les commandes du bot sont maintenant disponibles.');
+}
+
 const isAdmin = (permissions) => Boolean(permissions?.has(PermissionFlagsBits.ManageGuild));
 
 function handleProfile(user) {
@@ -351,6 +368,19 @@ async function handleInteraction(interaction) {
   if (!interaction.isChatInputCommand()) return;
 
   const { user, options } = interaction;
+
+  if (interaction.commandName === 'activer') {
+    if (!isAdmin(interaction.memberPermissions)) {
+      return interaction.reply(ephemeral('⛔ Cette commande est réservée aux administrateurs du serveur.'));
+    }
+    return interaction.reply(handleActivate(interaction.guildId, options.getString('cle', true)));
+  }
+  if (interaction.guildId && !guilds.isAllowed(interaction.guildId)) {
+    return interaction.reply(
+      ephemeral('🔒 Ce serveur n\'est pas encore activé. Un administrateur doit utiliser `/activer` avec la clé fournie par le propriétaire du bot.'),
+    );
+  }
+
   switch (interaction.commandName) {
     case 'pecher':
       return interaction.reply(handleCast(user, options.getString('zone') ?? game.DEFAULT_ZONE));
@@ -399,5 +429,6 @@ module.exports = {
     profile: handleProfile,
     leaderboard: handleLeaderboard,
     give: handleGive,
+    activate: handleActivate,
   },
 };
