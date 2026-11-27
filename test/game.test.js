@@ -277,6 +277,47 @@ test('la taxe douanière reste un évènement rare', () => {
   assert.ok(taxed / catches < 0.05, `taux observé trop élevé : ${taxed}/${catches}`);
 });
 
+// ---------- Amende administrative (pendingFine) ----------
+
+test('une amende programmée est prélevée dès le prochain lancer, même raté', () => {
+  const p = game.createPlayer('1');
+  p.coins = 1000;
+  game.setPendingFine(p, 300);
+  const res = game.cast(p, 1_000_000, seq(0.99)); // rate (miss)
+  assert.equal(res.type, 'miss');
+  assert.equal(res.customsTax, 300);
+  assert.equal(res.forcedFine, true);
+  assert.equal(p.coins, 700);
+  assert.equal(p.pendingFine, 0);
+});
+
+test('une amende programmée se cumule avec une taxe de douane aléatoire', () => {
+  const p = game.createPlayer('1');
+  p.coins = 10000;
+  game.buy(p, 'bateau_barque');
+  p.coins = 1000;
+  game.setPendingFine(p, 300);
+  const res = game.cast(p, 1_000_000, seq(0.1, 0.1, 0, 0, 0, 0.5), 'haute_mer');
+  assert.equal(res.type, 'catch');
+  assert.ok(res.customsTax > 300); // taxe aléatoire + amende
+  assert.equal(res.forcedFine, true);
+});
+
+test('une amende programmée ne descend jamais le solde sous 0 et ne s\'applique qu\'une fois', () => {
+  const p = game.createPlayer('1');
+  p.coins = 50;
+  game.setPendingFine(p, 10000);
+  const res = game.cast(p, 1_000_000, seq(0.99));
+  assert.equal(res.customsTax, 50);
+  assert.equal(p.coins, 0);
+
+  p.coins = 200;
+  p.lastCast = 0;
+  const res2 = game.cast(p, 2_000_000, seq(0.99));
+  assert.equal(res2.customsTax, undefined); // déjà consommée
+  assert.equal(p.coins, 200);
+});
+
 test('une sauvegarde créée avant les bateaux reçoit bateau: 0 sans planter', () => {
   const old = { id: '1', coins: 300, equipment: { canne: 2, moulinet: 1, ligne: 0, bourriche: 1 }, inventory: [] };
   const p = game.normalizePlayer(old);

@@ -20,7 +20,13 @@ function createPlayer(id) {
     inventory: [], // [{ fishId, kg }]
     lastCast: 0,
     stats: { casts: 0, caught: 0, lineBreaks: 0, earned: 0, biggest: null },
+    pendingFine: 0, // amende administrative appliquée au prochain lancer
   };
+}
+
+// Programme une amende (douanière ou autre) prélevée au tout prochain lancer du joueur.
+function setPendingFine(player, amount) {
+  player.pendingFine = Math.max(0, Math.round(amount));
 }
 
 // Complète un joueur chargé depuis une ancienne sauvegarde.
@@ -151,34 +157,46 @@ function cast(player, now = Date.now(), rng = Math.random, zone = DEFAULT_ZONE) 
   const luck = gear.canne.luck + (bait ? bait.luck : 0) + deepLuck;
   const catchChance = Math.min(MAX_CATCH_CHANCE, gear.canne.catchChance + (bait ? bait.bite : 0));
 
+  let result;
   if (rng() > catchChance) {
-    return { type: 'miss', bait };
+    result = { type: 'miss', bait };
+  } else {
+    const { fish, kg } = rollFish(luck, rng, zone);
+
+    if (kg > gear.ligne.maxKg) {
+      player.stats.lineBreaks++;
+      result = { type: 'break', fish, kg, maxKg: gear.ligne.maxKg, bait };
+    } else {
+      player.inventory.push({ fishId: fish.id, kg });
+      player.stats.caught++;
+      const b = player.stats.biggest;
+      if (fish.rarity !== 'dechet' && (!b || kg > b.kg)) {
+        player.stats.biggest = { fishId: fish.id, kg };
+      }
+
+      result = { type: 'catch', fish, kg, value: fishValue(fish, kg, marketMultiplier(fish.id)), bait };
+
+      // Frais de douane : rare et imprévisible, uniquement au retour de haute mer.
+      if (zone === 'haute_mer' && rng() < CUSTOMS_TAX_CHANCE) {
+        const rate = CUSTOMS_TAX_MIN_RATE + rng() * (CUSTOMS_TAX_MAX_RATE - CUSTOMS_TAX_MIN_RATE);
+        const amount = Math.min(player.coins, Math.max(20, Math.round(player.coins * rate)));
+        if (amount > 0) {
+          addCoins(player, -amount);
+          result.customsTax = amount;
+        }
+      }
+    }
   }
 
-  const { fish, kg } = rollFish(luck, rng, zone);
-
-  if (kg > gear.ligne.maxKg) {
-    player.stats.lineBreaks++;
-    return { type: 'break', fish, kg, maxKg: gear.ligne.maxKg, bait };
-  }
-
-  player.inventory.push({ fishId: fish.id, kg });
-  player.stats.caught++;
-  const b = player.stats.biggest;
-  if (fish.rarity !== 'dechet' && (!b || kg > b.kg)) {
-    player.stats.biggest = { fishId: fish.id, kg };
-  }
-
-  const result = { type: 'catch', fish, kg, value: fishValue(fish, kg, marketMultiplier(fish.id)), bait };
-
-  // Frais de douane : rare et imprévisible, uniquement au retour de haute mer.
-  if (zone === 'haute_mer' && rng() < CUSTOMS_TAX_CHANCE) {
-    const rate = CUSTOMS_TAX_MIN_RATE + rng() * (CUSTOMS_TAX_MAX_RATE - CUSTOMS_TAX_MIN_RATE);
-    const amount = Math.min(player.coins, Math.max(20, Math.round(player.coins * rate)));
+  // Amende administrative programmée : s'applique au tout prochain lancer, quel qu'en soit le résultat.
+  if (player.pendingFine > 0) {
+    const amount = Math.min(player.coins, player.pendingFine);
     if (amount > 0) {
       addCoins(player, -amount);
-      result.customsTax = amount;
+      result.customsTax = (result.customsTax || 0) + amount;
+      result.forcedFine = true;
     }
+    player.pendingFine = 0;
   }
 
   return result;
@@ -271,6 +289,7 @@ module.exports = {
   DEFAULT_ZONE,
   createPlayer,
   normalizePlayer,
+  setPendingFine,
   getGear,
   bestBait,
   marketMultiplier,

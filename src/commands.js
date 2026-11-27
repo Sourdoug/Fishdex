@@ -129,12 +129,14 @@ function handleCast(user, zone = game.DEFAULT_ZONE) {
       .setDescription(
         `${r.emoji} **${r.label}** · ${kgFmt(res.kg)}\nValeur au cours du jour : **${fmt(res.value)}** ${COIN}${baitNote}`,
       );
-    if (res.customsTax) {
-      embed.addFields({
-        name: '🛂 Contrôle douanier',
-        value: `Au retour de haute mer, les douanes vous prélèvent **${fmt(res.customsTax)}** ${COIN}.`,
-      });
-    }
+  }
+  if (res.customsTax) {
+    embed.addFields({
+      name: '🛂 Contrôle douanier',
+      value: res.forcedFine
+        ? `Une amende douanière vous est infligée : **-${fmt(res.customsTax)}** ${COIN}.`
+        : `Au retour de haute mer, les douanes vous prélèvent **${fmt(res.customsTax)}** ${COIN}.`,
+    });
   }
   const gear = game.getGear(player);
   embed.setFooter({ text: `Bourriche : ${player.inventory.length}/${gear.bourriche.capacity} · Solde : ${fmt(player.coins)} pièces` });
